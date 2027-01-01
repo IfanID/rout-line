@@ -469,11 +469,11 @@ run_in_arch() {
 
   if [[ "$mode" == "root" ]]; then
     proot-distro login "$ARCH_DISTRO" --user root \
-      --bind "${HOME}:${HOME}" --shared-tmp \
+      --shared-tmp \
       -- bash "$SCRIPT_PATH" "$@"
   else
     proot-distro login "$ARCH_DISTRO" --user "$ARCH_USER" \
-      --bind "${HOME}:${HOME}" --shared-tmp \
+      --shared-tmp \
       -- bash "$SCRIPT_PATH" "$@"
   fi
 }
@@ -506,25 +506,29 @@ Options:
 EOF
 }
 
-BIND_ARGS=(--bind "${TERMUX_HOME}:${TERMUX_HOME}")
+# proot-distro sudah me-bind Termux home otomatis, tidak perlu ditambah manual
+BIND_ARGS=()
 if [[ -d "$SDCARD" ]]; then
   BIND_ARGS+=(--bind "${SDCARD}:/home/${ARCH_USER}/sdcard")
 fi
+
+add_cwd_bind() {
+  case "$CURRENT_DIR" in
+    "$TERMUX_HOME"|"$TERMUX_HOME"/*) ;;
+    *) BIND_ARGS+=(--bind "${CURRENT_DIR}:${CURRENT_DIR}") ;;
+  esac
+}
 
 case "${1:-}" in
   "")
     exec proot-distro login "$DISTRO_NAME" --user "$ARCH_USER" "${BIND_ARGS[@]}" --shared-tmp
     ;;
   -f)
-    if [[ "$CURRENT_DIR" != "$TERMUX_HOME" ]]; then
-      BIND_ARGS+=(--bind "${CURRENT_DIR}:${CURRENT_DIR}")
-    fi
+    add_cwd_bind
     exec proot-distro login "$DISTRO_NAME" --user "$ARCH_USER" "${BIND_ARGS[@]}" --shared-tmp -w "$CURRENT_DIR"
     ;;
   -su)
-    if [[ "$CURRENT_DIR" != "$TERMUX_HOME" ]]; then
-      BIND_ARGS+=(--bind "${CURRENT_DIR}:${CURRENT_DIR}")
-    fi
+    add_cwd_bind
     exec proot-distro login "$DISTRO_NAME" --user root "${BIND_ARGS[@]}" --shared-tmp -w "$CURRENT_DIR"
     ;;
   -h|--help)
