@@ -349,6 +349,9 @@ install_opencode() {
 }
 
 termux_setup() {
+  # Folder bersama Rout di home Termux (di-symlink dari home Arch)
+  mkdir -p "${HOME}/Rout"
+
   # Jawab otomatis prompt konflik config dpkg (mis. openssl.cnf) agar setup tidak berhenti
   export DEBIAN_FRONTEND=noninteractive
   local dpkg_opts=(
