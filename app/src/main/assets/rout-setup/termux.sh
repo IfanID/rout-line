@@ -140,6 +140,15 @@ P10K_PREAMBLE
     printf '\n# To customize prompt, run `p10k configure` or edit ~/.p10k.zsh.\n[[ ! -f ~/.p10k.zsh ]] || source ~/.p10k.zsh\n' >> "$tmp"
   fi
 
+  # Tombol QUIT di extra keys mengirim ":q"; alias ini membuatnya keluar di shell
+  if ! grep -qF "alias ':q=exit'" "$tmp"; then
+    cat >> "$tmp" <<'QUIT_ALIAS'
+
+# Tombol QUIT mengirim ":q"; di shell diartikan keluar.
+alias ':q=exit'
+QUIT_ALIAS
+  fi
+
   if ! cmp -s "$zshrc" "$tmp"; then
     if [[ "$created" -eq 0 ]]; then
       local backup="${zshrc}.bak.$(date +%Y%m%d-%H%M%S)"
