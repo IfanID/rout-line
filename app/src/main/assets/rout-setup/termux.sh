@@ -434,7 +434,7 @@ arch_root_setup() {
 
   log "Update dan install paket Arch"
   pacman -Syu --noconfirm
-  pacman -S --needed --noconfirm sudo zsh git lsd curl tar fontconfig
+  pacman -S --needed --noconfirm sudo zsh git lsd curl tar unzip fontconfig
 
   local root_hash
   root_hash="$(awk -F: '$1 == "root" { print $2; exit }' /etc/shadow 2>/dev/null || true)"
@@ -501,6 +501,88 @@ arch_create_admin() {
   fi
 }
 
+ensure_arch_tools_path() {
+  local zshrc="${HOME}/.zshrc"
+  [[ -f "$zshrc" ]] || return 0
+
+  sed -i \
+    -e 's|^export JAVA_HOME="\$HOME/opt/jdk"|# &|' \
+    -e 's|\$HOME/opt/gradle/bin|$HOME/.rout-tools/gradle/bin|g' \
+    "$zshrc"
+
+  if ! grep -qF '# Routline: java-tools' "$zshrc"; then
+    cat >> "$zshrc" <<'EOF'
+
+# Routline: java-tools
+export JAVA_HOME="$HOME/.rout-tools/java"
+export PATH="$JAVA_HOME/bin:$HOME/.rout-tools/gradle/bin:$PATH"
+EOF
+    log "PATH Java/Gradle ditambahkan ke ${zshrc}"
+  fi
+}
+
+install_arch_tools() {
+  local tools_dir="${HOME}/.rout-tools"
+  local jdk_dir="${tools_dir}/java"
+  local gradle_dir="${tools_dir}/gradle"
+  local machine arch tmp_dir gradle_version
+
+  mkdir -p "$tools_dir"
+
+  if [[ -x "${jdk_dir}/bin/java" ]] && "${jdk_dir}/bin/java" -version 2>&1 | grep -q 'version "25'; then
+    log "Java 25 LTS sudah terpasang: ${jdk_dir}"
+  else
+    machine="$(uname -m)"
+    case "$machine" in
+      aarch64|arm64) arch="aarch64" ;;
+      x86_64|amd64) arch="x64" ;;
+      armv7l|armv7*) arch="arm" ;;
+      *) die "Arsitektur tidak didukung untuk JDK: ${machine}" ;;
+    esac
+
+    log "Unduh Java 25 LTS (${arch})"
+    tmp_dir="$(mktemp -d "${TMPDIR:-/tmp}/rout-jdk.XXXXXX")"
+    curl -fsSL --retry 3 -o "${tmp_dir}/jdk.tar.gz" \
+      "https://api.adoptium.net/v3/binary/latest/25/ga/linux/${arch}/jdk/hotspot/normal/eclipse"
+    rm -rf "$jdk_dir"
+    mkdir -p "$jdk_dir"
+    tar -xzf "${tmp_dir}/jdk.tar.gz" -C "$jdk_dir" --strip-components=1
+    rm -rf "$tmp_dir"
+    [[ -x "${jdk_dir}/bin/java" ]] || die "Java 25 LTS gagal dipasang."
+    log "Java 25 LTS dipasang: ${jdk_dir}"
+  fi
+
+  gradle_version="$(curl -fsSL https://services.gradle.org/versions/current \
+    | tr -d '\n' \
+    | sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')"
+  [[ -n "$gradle_version" ]] || die "Gagal mengambil versi Gradle terbaru."
+
+  local installed_version=""
+  if [[ -x "${gradle_dir}/bin/gradle" ]]; then
+    installed_version="$(JAVA_HOME="$jdk_dir" PATH="${jdk_dir}/bin:${PATH}" \
+      "${gradle_dir}/bin/gradle" --version 2>/dev/null \
+      | awk '/^Gradle / { print $2; exit }')"
+  fi
+
+  if [[ "$installed_version" == "$gradle_version" ]]; then
+    log "Gradle ${gradle_version} sudah terpasang: ${gradle_dir}"
+  else
+    log "Unduh Gradle ${gradle_version}"
+    tmp_dir="$(mktemp -d "${TMPDIR:-/tmp}/rout-gradle.XXXXXX")"
+    curl -fsSL --retry 3 -o "${tmp_dir}/gradle.zip" \
+      "https://services.gradle.org/distributions/gradle-${gradle_version}-bin.zip"
+    unzip -q "${tmp_dir}/gradle.zip" -d "${tmp_dir}/extract"
+    rm -rf "$gradle_dir"
+    mkdir -p "$gradle_dir"
+    cp -a "${tmp_dir}/extract/gradle-${gradle_version}/." "$gradle_dir/"
+    rm -rf "$tmp_dir"
+    [[ -x "${gradle_dir}/bin/gradle" ]] || die "Gradle ${gradle_version} gagal dipasang."
+    log "Gradle ${gradle_version} dipasang: ${gradle_dir}"
+  fi
+
+  ensure_arch_tools_path
+}
+
 arch_user_setup() {
   install_zsh_stack
   install_p10k_config "${SCRIPT_DIR}/p10k-a.zsh"
@@ -508,6 +590,7 @@ arch_user_setup() {
   install_agents_md
   install_opencode
   install_arch_font
+  install_arch_tools
 }
 
 run_in_arch() {
