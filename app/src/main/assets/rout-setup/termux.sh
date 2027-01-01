@@ -516,11 +516,15 @@ case "${1:-}" in
     exec proot-distro login "$DISTRO_NAME" --user "$ARCH_USER" "${BIND_ARGS[@]}" --shared-tmp
     ;;
   -f)
-    BIND_ARGS+=(--bind "${CURRENT_DIR}:${CURRENT_DIR}")
+    if [[ "$CURRENT_DIR" != "$TERMUX_HOME" ]]; then
+      BIND_ARGS+=(--bind "${CURRENT_DIR}:${CURRENT_DIR}")
+    fi
     exec proot-distro login "$DISTRO_NAME" --user "$ARCH_USER" "${BIND_ARGS[@]}" --shared-tmp -w "$CURRENT_DIR"
     ;;
   -su)
-    BIND_ARGS+=(--bind "${CURRENT_DIR}:${CURRENT_DIR}")
+    if [[ "$CURRENT_DIR" != "$TERMUX_HOME" ]]; then
+      BIND_ARGS+=(--bind "${CURRENT_DIR}:${CURRENT_DIR}")
+    fi
     exec proot-distro login "$DISTRO_NAME" --user root "${BIND_ARGS[@]}" --shared-tmp -w "$CURRENT_DIR"
     ;;
   -h|--help)
