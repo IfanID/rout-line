@@ -140,13 +140,22 @@ P10K_PREAMBLE
     printf '\n# To customize prompt, run `p10k configure` or edit ~/.p10k.zsh.\n[[ ! -f ~/.p10k.zsh ]] || source ~/.p10k.zsh\n' >> "$tmp"
   fi
 
-  # Tombol QUIT di extra keys mengirim ":q"; alias ini membuatnya keluar di shell
-  if ! grep -qF "alias ':q=exit'" "$tmp"; then
+  # Tombol QUIT mengirim "/q"; alias ini membuatnya keluar di shell,
+  # sedangkan di opencode "/q" adalah alias perintah /exit
+  if ! grep -qF "alias '/q=exit'" "$tmp"; then
     cat >> "$tmp" <<'QUIT_ALIAS'
 
-# Tombol QUIT mengirim ":q"; di shell diartikan keluar.
-alias ':q=exit'
+# Tombol QUIT mengirim "/q"; di shell diartikan keluar.
+alias '/q=exit'
 QUIT_ALIAS
+  fi
+
+  if ! grep -qF "alias ':q=exit'" "$tmp"; then
+    cat >> "$tmp" <<'QUIT_ALIAS2'
+
+# Tombol QUIT versi lama ":q"; tetap diartikan keluar di shell.
+alias ':q=exit'
+QUIT_ALIAS2
   fi
 
   if ! cmp -s "$zshrc" "$tmp"; then
