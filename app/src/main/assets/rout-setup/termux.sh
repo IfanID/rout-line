@@ -396,6 +396,10 @@ prompt_admin_username() {
   local input
   while true; do
     read -r -p "Username admin: " input || die "Input username dibatalkan."
+    if [[ "$input" == "root" ]]; then
+      warn "Username root tidak dipakai; pilih username lain."
+      continue
+    fi
     if [[ "$input" =~ ^[a-z_][a-z0-9_-]*$ ]]; then
       ARCH_USER="$input"
       return 0
@@ -450,9 +454,10 @@ arch_get_admin() {
   if [[ -s /etc/rout-setup-admin ]]; then
     user="$(head -n 1 /etc/rout-setup-admin)"
   else
-    user="$(awk '$1 ~ /^[a-z_][a-z0-9_-]*$/ && $2 == "ALL=(ALL:ALL)" && $3 == "ALL" { print $1; exit }' /etc/sudoers 2>/dev/null || true)"
+    # Lewati baris root bawaan sudoers; cari user admin yang dibuat setup
+    user="$(awk '$1 ~ /^[a-z_][a-z0-9_-]*$/ && $1 != "root" && $2 == "ALL=(ALL:ALL)" && $3 == "ALL" { print $1; exit }' /etc/sudoers 2>/dev/null || true)"
   fi
-  [[ -n "$user" ]] || return 1
+  [[ -n "$user" && "$user" != "root" ]] || return 1
   id "$user" >/dev/null 2>&1 || return 1
   hash="$(awk -F: -v u="$user" '$1 == u { print $2; exit }' /etc/shadow 2>/dev/null || true)"
   [[ -n "$hash" && "$hash" != !* && "$hash" != "*" ]] || return 1
@@ -465,6 +470,7 @@ arch_create_admin() {
   local user pass sudoers_line
   IFS= read -r user || die "Username kosong."
   IFS= read -r pass || die "Password kosong."
+  [[ "$user" != "root" ]] || die "Username root tidak boleh dipakai untuk admin."
   ARCH_USER="$user"
 
   if ! id "$user" >/dev/null 2>&1; then
