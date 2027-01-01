@@ -326,7 +326,11 @@ public final class TermuxPropertyConstants {
     /** Defines the key for extra keys */
     public static final String KEY_EXTRA_KEYS =  "extra-keys"; // Default: "extra-keys"
     //public static final String DEFAULT_IVALUE_EXTRA_KEYS = "[[ESC, TAB, CTRL, ALT, {key: '-', popup: '|'}, DOWN, UP]]"; // Single row
-    public static final String DEFAULT_IVALUE_EXTRA_KEYS = "[['ESC','/',{key: '-', popup: '|'},'HOME','UP','END','PGUP'], ['TAB','CTRL','ALT','LEFT','DOWN','RIGHT','PGDN']]"; // Double row
+    // ROT -->
+    // Default extra-keys Routline: tiga baris dengan macro arch dan opencode
+    // public static final String DEFAULT_IVALUE_EXTRA_KEYS = "[['ESC','/',{key: '-', popup: '|'},'HOME','UP','END','PGUP'], ['TAB','CTRL','ALT','LEFT','DOWN','RIGHT','PGDN']]"; // Double row (upstream)
+    public static final String DEFAULT_IVALUE_EXTRA_KEYS = "[['DRAWER',{macro: \"SHIFT TAB\", display: \"S-TAB\"},{macro: \":q ENTER\", display: \"QUIT\"},{macro: \"opencode ENTER\", display: \"OC\"},'-','KEYBOARD'], ['ESC','SHIFT',{macro: \"arch SPACE -f ENTER\", display: \"ARCH\"},'PGUP','UP','PGDN'], ['TAB','CTRL','/','LEFT','DOWN','RIGHT']]";
+    // ROT <-- default extra-keys Routline
 
     /** Defines the key for extra keys style */
     public static final String KEY_EXTRA_KEYS_STYLE =  "extra-keys-style"; // Default: "extra-keys-style"

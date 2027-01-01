@@ -1,0 +1,643 @@
+#!/usr/bin/env bash
+# Setup Termux: paket dasar, zsh + Oh My Zsh + plugin, tema Powerlevel10k,
+# serta container Arch Linux via proot-distro.
+
+set -Eeuo pipefail
+
+ARCH_DISTRO="archlinux"
+ARCH_IMAGE="lopsided/archlinux"
+ARCH_USER=""
+ARCH_CONTAINER_DIR="${PREFIX:-}/var/lib/proot-distro/containers/${ARCH_DISTRO}"
+ARCH_ROOTFS_DIR="${ARCH_CONTAINER_DIR}/rootfs"
+
+OMZ_REPO="https://github.com/ohmyzsh/ohmyzsh.git"
+P10K_REPO="https://github.com/romkatv/powerlevel10k.git"
+PLUGIN_SUGGESTIONS_REPO="https://github.com/zsh-users/zsh-autosuggestions"
+PLUGIN_SYNTAX_REPO="https://github.com/zsh-users/zsh-syntax-highlighting.git"
+PLUGIN_AUTOCOMPLETE_REPO="https://github.com/marlonrichert/zsh-autocomplete.git"
+DEFAULT_PLUGINS="git zsh-autosuggestions zsh-syntax-highlighting zsh-autocomplete"
+
+SCRIPT_PATH="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
+SCRIPT_DIR="$(dirname "$SCRIPT_PATH")"
+
+log() {
+  printf '\n==> %s\n' "$*"
+}
+
+warn() {
+  printf 'PERINGATAN: %s\n' "$*" >&2
+}
+
+die() {
+  printf 'GAGAL: %s\n' "$*" >&2
+  exit 1
+}
+
+usage() {
+  cat <<'EOF'
+Usage: termux.sh
+
+Jalankan dari Termux. Script akan:
+1. Install paket dasar, zsh, Oh My Zsh, Powerlevel10k, plugin, dan OpenCode.
+2. Install proot-distro dan container Arch Linux.
+3. Meminta password root, lalu username dan password user admin; membuat sudo untuk user tersebut.
+4. Membuat wrapper arch dan symlink home sesuai username.
+5. Memasang AGENTS.md global ke ~/.config/opencode/AGENTS.md.
+6. Memasang OpenCode di dalam Arch container.
+7. Memasang config Powerlevel10k tanpa wizard p10k configure.
+8. Memasang font Termux dan Arch agar ikon Powerlevel10k tampil.
+EOF
+}
+
+require_termux() {
+  if [[ -z "${PREFIX:-}" || "$PREFIX" != *com.termux* || ! -d "$PREFIX" ]]; then
+    die "Script harus dijalankan di Termux (PREFIX=${PREFIX:-kosong} tidak cocok)."
+  fi
+  command -v pkg >/dev/null 2>&1 || die "Perintah pkg tidak ditemukan."
+}
+
+clone_if_missing() {
+  local repo="$1"
+  local dest="$2"
+
+  if [[ -d "$dest/.git" ]]; then
+    return 0
+  fi
+  if [[ -e "$dest" ]]; then
+    warn "$dest sudah ada tetapi bukan repo git; clone dilewati."
+    return 0
+  fi
+
+  mkdir -p "$(dirname "$dest")"
+  git clone --depth=1 "$repo" "$dest"
+}
+
+install_zsh_stack() {
+  local home="${HOME}"
+  local omz_dir="${home}/.oh-my-zsh"
+  local custom_dir="${ZSH_CUSTOM:-${omz_dir}/custom}"
+  local zshrc="${home}/.zshrc"
+  local created=0
+
+  if [[ ! -d "$omz_dir/.git" ]]; then
+    if [[ -e "$omz_dir" ]]; then
+      warn "$omz_dir sudah ada tetapi bukan repo git; clone Oh My Zsh dilewati."
+    else
+      git clone --depth=1 "$OMZ_REPO" "$omz_dir"
+    fi
+  fi
+
+  [[ -f "${omz_dir}/templates/zshrc.zsh-template" ]] || die "Template .zshrc Oh My Zsh tidak ditemukan."
+
+  clone_if_missing "$P10K_REPO" "${custom_dir}/themes/powerlevel10k"
+  clone_if_missing "$PLUGIN_SUGGESTIONS_REPO" "${custom_dir}/plugins/zsh-autosuggestions"
+  clone_if_missing "$PLUGIN_SYNTAX_REPO" "${custom_dir}/plugins/zsh-syntax-highlighting"
+  clone_if_missing "$PLUGIN_AUTOCOMPLETE_REPO" "${custom_dir}/plugins/zsh-autocomplete"
+
+  if [[ ! -f "$zshrc" ]]; then
+    cp "${omz_dir}/templates/zshrc.zsh-template" "$zshrc"
+    created=1
+  fi
+
+  local tmp
+  tmp="$(mktemp "${home}/.zshrc.XXXXXX")"
+  cp "$zshrc" "$tmp"
+
+  if grep -q '^ZSH_THEME=' "$tmp"; then
+    sed -i 's|^ZSH_THEME=.*|ZSH_THEME="powerlevel10k/powerlevel10k"|' "$tmp"
+  else
+    printf '\nZSH_THEME="powerlevel10k/powerlevel10k"\n' >> "$tmp"
+  fi
+
+  if grep -q '^plugins=' "$tmp"; then
+    sed -i "s|^plugins=.*|plugins=(${DEFAULT_PLUGINS})|" "$tmp"
+  else
+    if grep -q '^source .*oh-my-zsh\.sh' "$tmp"; then
+      sed -i "/^source .*oh-my-zsh\\.sh/i plugins=(${DEFAULT_PLUGINS})" "$tmp"
+    else
+      printf '\nplugins=(%s)\n' "$DEFAULT_PLUGINS" >> "$tmp"
+    fi
+  fi
+
+  if ! grep -qF 'p10k-instant-prompt' "$tmp"; then
+    local preamble
+    preamble="$(mktemp "${home}/.zshrc-pre.XXXXXX")"
+    cat > "$preamble" <<'P10K_PREAMBLE'
+# Enable Powerlevel10k instant prompt. Should stay close to the top of ~/.zshrc.
+# Initialization code that may require console input (password prompts, [y/n]
+# confirmations, etc.) must go above this block; everything else may go below it.
+if [[ -r "${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh" ]]; then
+  source "${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh"
+fi
+
+P10K_PREAMBLE
+    cat "$tmp" >> "$preamble"
+    cat "$preamble" > "$tmp"
+    rm -f "$preamble"
+  fi
+
+  if ! grep -qF 'source ~/.p10k.zsh' "$tmp"; then
+    printf '\n# To customize prompt, run `p10k configure` or edit ~/.p10k.zsh.\n[[ ! -f ~/.p10k.zsh ]] || source ~/.p10k.zsh\n' >> "$tmp"
+  fi
+
+  if ! cmp -s "$zshrc" "$tmp"; then
+    if [[ "$created" -eq 0 ]]; then
+      local backup="${zshrc}.bak.$(date +%Y%m%d-%H%M%S)"
+      if [[ -e "$backup" ]]; then
+        backup="${backup}.$$"
+      fi
+      cp "$zshrc" "$backup"
+      log "Backup .zshrc: $backup"
+    fi
+    cat "$tmp" > "$zshrc"
+    log ".zshrc diperbarui: $zshrc"
+  else
+    log ".zshrc sudah sesuai: $zshrc"
+  fi
+  rm -f "$tmp"
+}
+
+install_p10k_config() {
+  local src="$1"
+  local dest="${HOME}/.p10k.zsh"
+
+  [[ -f "$src" ]] || die "Config Powerlevel10k tidak ditemukan: $src"
+  if [[ -f "$dest" ]] && cmp -s "$src" "$dest"; then
+    log ".p10k.zsh sudah sama: $dest"
+    return 0
+  fi
+
+  if [[ -f "$dest" ]]; then
+    local backup="${dest}.bak.$(date +%Y%m%d-%H%M%S)"
+    if [[ -e "$backup" ]]; then
+      backup="${backup}.$$"
+    fi
+    cp "$dest" "$backup"
+    log "Backup .p10k.zsh lama: $backup"
+  fi
+
+  cp "$src" "$dest"
+  log ".p10k.zsh dipasang: $dest"
+}
+
+verify_zsh_stack() {
+  local omz_dir="${HOME}/.oh-my-zsh"
+  local custom_dir="${ZSH_CUSTOM:-${omz_dir}/custom}"
+
+  command -v zsh >/dev/null 2>&1 || die "zsh belum terpasang."
+  command -v git >/dev/null 2>&1 || die "git belum terpasang."
+  command -v lsd >/dev/null 2>&1 || die "lsd belum terpasang."
+
+  [[ -d "$omz_dir" ]] || die "Oh My Zsh tidak ditemukan di $omz_dir."
+  [[ -d "${custom_dir}/themes/powerlevel10k" ]] || die "Powerlevel10k tidak ditemukan."
+  for plugin in zsh-autosuggestions zsh-syntax-highlighting zsh-autocomplete; do
+    [[ -d "${custom_dir}/plugins/${plugin}" ]] || die "Plugin ${plugin} tidak ditemukan."
+  done
+
+  grep -qF 'ZSH_THEME="powerlevel10k/powerlevel10k"' "${HOME}/.zshrc" || die "ZSH_THEME belum benar."
+  grep -qF "plugins=(${DEFAULT_PLUGINS})" "${HOME}/.zshrc" || die "Daftar plugin belum benar."
+  grep -qF 'p10k-instant-prompt' "${HOME}/.zshrc" || die "Instant prompt Powerlevel10k belum ada di .zshrc."
+  grep -qF 'source ~/.p10k.zsh' "${HOME}/.zshrc" || die "Baris source .p10k.zsh belum ada di .zshrc."
+  [[ -f "${HOME}/.p10k.zsh" ]] || die ".p10k.zsh tidak ditemukan."
+}
+
+install_agents_md() {
+  local src="${SCRIPT_DIR}/AGENTS.md"
+  local dest="${HOME}/.config/opencode/AGENTS.md"
+  local dest_dir
+  dest_dir="$(dirname "$dest")"
+
+  if [[ ! -f "$src" ]]; then
+    warn "AGENTS.md tidak ditemukan di ${src}; pemasangan dilewati."
+    return 0
+  fi
+
+  mkdir -p "$dest_dir"
+
+  if [[ -f "$dest" ]] && cmp -s "$src" "$dest"; then
+    log "AGENTS.md sudah sama: $dest"
+    return 0
+  fi
+
+  if [[ -f "$dest" ]]; then
+    local backup="${dest}.bak.$(date +%Y%m%d-%H%M%S)"
+    if [[ -e "$backup" ]]; then
+      backup="${backup}.$$"
+    fi
+    cp "$dest" "$backup"
+    log "Backup AGENTS.md lama: $backup"
+  fi
+
+  cp "$src" "$dest"
+  log "AGENTS.md dipasang: $dest"
+}
+
+install_termux_font() {
+  local src="${SCRIPT_DIR}/font.ttf"
+  local dest="${HOME}/.termux/font.ttf"
+
+  [[ -f "$src" ]] || die "Font Termux tidak ditemukan: $src"
+  mkdir -p "${HOME}/.termux"
+
+  if [[ -f "$dest" ]] && cmp -s "$src" "$dest"; then
+    log "Font Termux sudah sesuai: $dest"
+  else
+    if [[ -f "$dest" ]]; then
+      local backup="${dest}.bak.$(date +%Y%m%d-%H%M%S)"
+      if [[ -e "$backup" ]]; then
+        backup="${backup}.$$"
+      fi
+      cp "$dest" "$backup"
+      log "Backup font Termux lama: $backup"
+    fi
+    cp "$src" "$dest"
+    log "Font Termux dipasang: $dest"
+  fi
+
+  if command -v termux-reload-settings >/dev/null 2>&1; then
+    termux-reload-settings
+  else
+    warn "termux-reload-settings tidak ditemukan; restart Termux agar font aktif."
+  fi
+}
+
+install_arch_font() {
+  local src="${SCRIPT_DIR}/font.ttf"
+  local dest_dir="${HOME}/.local/share/fonts"
+  local dest="${dest_dir}/MesloLGS-NF-Regular.ttf"
+
+  [[ -f "$src" ]] || die "Font tidak ditemukan: $src"
+  mkdir -p "$dest_dir"
+
+  if [[ -f "$dest" ]] && cmp -s "$src" "$dest"; then
+    log "Font Arch sudah sesuai: $dest"
+  else
+    if [[ -f "$dest" ]]; then
+      local backup="${dest}.bak.$(date +%Y%m%d-%H%M%S)"
+      if [[ -e "$backup" ]]; then
+        backup="${backup}.$$"
+      fi
+      cp "$dest" "$backup"
+      log "Backup font Arch lama: $backup"
+    fi
+    cp "$src" "$dest"
+    log "Font Arch dipasang: $dest"
+  fi
+
+  if command -v fc-cache >/dev/null 2>&1; then
+    fc-cache -f "$dest_dir" >/dev/null
+    log "Font cache Arch diperbarui"
+  else
+    warn "fc-cache tidak ditemukan; font Arch belum masuk cache."
+  fi
+}
+
+ensure_opencode_path() {
+  local zshrc="${HOME}/.zshrc"
+
+  [[ -f "$zshrc" ]] || return 0
+  if grep -qF '.opencode/bin' "$zshrc"; then
+    return 0
+  fi
+
+  local backup="${zshrc}.bak.$(date +%Y%m%d-%H%M%S)"
+  if [[ -e "$backup" ]]; then
+    backup="${backup}.$$"
+  fi
+  cp "$zshrc" "$backup"
+  printf '\n# OpenCode PATH\nexport PATH="$HOME/.opencode/bin:$PATH"\n' >> "$zshrc"
+  log "PATH OpenCode ditambahkan ke ${zshrc} (backup: ${backup})"
+}
+
+install_opencode() {
+  local bin_dir="${HOME}/.opencode/bin"
+
+  export PATH="${bin_dir}:${PATH}"
+
+  if command -v opencode >/dev/null 2>&1; then
+    log "OpenCode sudah terpasang: $(opencode --version 2>/dev/null | head -n 1 || true)"
+  else
+    command -v curl >/dev/null 2>&1 || die "curl belum terpasang untuk install OpenCode."
+    log "Install OpenCode"
+    curl -fsSL https://opencode.ai/v2/install | bash -s -- --no-modify-path
+    [[ -x "${bin_dir}/opencode" ]] || die "Binary OpenCode tidak ditemukan di ${bin_dir}/opencode."
+    export PATH="${bin_dir}:${PATH}"
+    log "OpenCode terpasang: $(opencode --version 2>/dev/null | head -n 1 || true)"
+  fi
+
+  if [[ -x "${bin_dir}/opencode" ]]; then
+    ensure_opencode_path
+  fi
+}
+
+termux_setup() {
+  log "Update indeks paket Termux"
+  pkg update -y
+
+  log "Install paket Termux"
+  pkg install -y git zsh lsd proot-distro opencode
+  command -v opencode >/dev/null 2>&1 || die "OpenCode belum terpasang."
+
+  log "Pasang Oh My Zsh, Powerlevel10k, dan plugin"
+  install_zsh_stack
+  install_p10k_config "${SCRIPT_DIR}/p10k-t.zsh"
+  verify_zsh_stack
+  install_agents_md
+
+  log "Pasang font Termux agar ikon Powerlevel10k tampil"
+  install_termux_font
+
+  log "Set zsh sebagai shell default"
+  if ! chsh -s zsh; then
+    warn "Gagal set shell default zsh. Jalankan manual: chsh -s zsh"
+  fi
+}
+
+prompt_visible_password() {
+  local label="$1" pass confirm
+  while true; do
+    read -r -p "${label}: " pass || die "Input password dibatalkan."
+    [[ -n "$pass" ]] || { warn "Password tidak boleh kosong."; continue; }
+    read -r -p "Ulangi ${label}: " confirm || die "Input password dibatalkan."
+    if [[ "$pass" == "$confirm" ]]; then
+      PASSWORD_PROMPT_VALUE="$pass"
+      return 0
+    fi
+    warn "Password tidak cocok; ulangi."
+  done
+}
+
+prompt_admin_username() {
+  local input
+  while true; do
+    read -r -p "Username admin: " input || die "Input username dibatalkan."
+    if [[ "$input" =~ ^[a-z_][a-z0-9_-]*$ ]]; then
+      ARCH_USER="$input"
+      return 0
+    fi
+    warn "Username tidak valid. Gunakan huruf kecil, angka, '_' atau '-', diawali huruf atau '_'."
+  done
+}
+
+prompt_admin_credentials() {
+  prompt_admin_username
+  prompt_visible_password "Password user ${ARCH_USER}"
+  ADMIN_PASSWORD="$PASSWORD_PROMPT_VALUE"
+  unset PASSWORD_PROMPT_VALUE
+}
+
+prompt_root_password() {
+  [[ "$(id -u)" -eq 0 ]] || die "Prompt password root harus dijalankan sebagai root."
+  prompt_visible_password "Password root"
+  printf '%s\n' "$PASSWORD_PROMPT_VALUE" | chpasswd
+  unset PASSWORD_PROMPT_VALUE
+  log "Password root diset."
+}
+
+arch_root_setup() {
+  [[ "$(id -u)" -eq 0 ]] || die "Setup root Arch harus dijalankan sebagai root."
+
+  local pacman_conf="/etc/pacman.conf"
+  if ! grep -qE '^[[:space:]]*DisableSandbox[[:space:]]*$' "$pacman_conf"; then
+    grep -qE '^\[options\]' "$pacman_conf" || die "Bagian [options] tidak ditemukan di $pacman_conf."
+    sed -i '/^\[options\]/a DisableSandbox' "$pacman_conf"
+  fi
+
+  log "Update dan install paket Arch"
+  pacman -Syu --noconfirm
+  pacman -S --needed --noconfirm sudo zsh git lsd curl tar fontconfig
+
+  prompt_root_password
+
+  getent group wheel >/dev/null 2>&1 || groupadd wheel
+}
+
+arch_create_admin() {
+  [[ "$(id -u)" -eq 0 ]] || die "Pembuatan user admin harus dijalankan sebagai root."
+
+  local user pass sudoers_line
+  IFS= read -r user || die "Username kosong."
+  IFS= read -r pass || die "Password kosong."
+  ARCH_USER="$user"
+
+  if ! id "$user" >/dev/null 2>&1; then
+    useradd -m -s /usr/bin/zsh "$user"
+  else
+    usermod -s /usr/bin/zsh "$user"
+  fi
+  printf '%s:%s\n' "$user" "$pass" | chpasswd
+
+  getent group wheel >/dev/null 2>&1 || groupadd wheel
+  usermod -aG wheel "$user"
+
+  sudoers_line="${user} ALL=(ALL:ALL) ALL"
+  if ! grep -qxF "$sudoers_line" /etc/sudoers; then
+    printf '%s\n' "$sudoers_line" >> /etc/sudoers
+  fi
+  chmod 440 /etc/sudoers
+  visudo -cf /etc/sudoers >/dev/null
+
+  mkdir -p "/home/${user}/sdcard"
+  chown "${user}:${user}" "/home/${user}/sdcard"
+
+  if [[ -e "/home/${user}/termux" && ! -L "/home/${user}/termux" ]]; then
+    warn "/home/${user}/termux sudah ada dan bukan symlink; dilewati."
+  else
+    ln -sfn /data/data/com.termux/files/home "/home/${user}/termux"
+  fi
+}
+
+arch_user_setup() {
+  install_zsh_stack
+  install_p10k_config "${SCRIPT_DIR}/p10k-a.zsh"
+  verify_zsh_stack
+  install_agents_md
+  install_opencode
+  install_arch_font
+}
+
+run_in_arch() {
+  local mode="$1"
+  shift
+
+  if [[ "$mode" == "root" ]]; then
+    proot-distro login "$ARCH_DISTRO" --user root \
+      --bind "${HOME}:${HOME}" --shared-tmp \
+      -- bash "$SCRIPT_PATH" "$@"
+  else
+    proot-distro login "$ARCH_DISTRO" --user "$ARCH_USER" \
+      --bind "${HOME}:${HOME}" --shared-tmp \
+      -- bash "$SCRIPT_PATH" "$@"
+  fi
+}
+
+install_arch_wrapper() {
+  local target="${PREFIX}/bin/arch"
+  local tmp
+  tmp="$(mktemp)"
+
+  cat > "$tmp" <<'WRAPPER'
+#!/data/data/com.termux/files/usr/bin/bash
+# Wrapper proot-distro Arch Linux: bind home Termux, storage, dan shared tmp.
+set -euo pipefail
+
+CURRENT_DIR="$PWD"
+DISTRO_NAME="archlinux"
+ARCH_USER="__ROUT_ARCH_USER__"
+TERMUX_HOME="/data/data/com.termux/files/home"
+SDCARD="/storage/emulated/0"
+
+show_help() {
+  cat <<EOF
+Usage: arch [OPTION]
+
+Options:
+  (tanpa argumen)  Login sebagai user ${ARCH_USER}
+  -f               Login sebagai user ${ARCH_USER}, pertahankan direktori kerja
+  -su              Login sebagai root, pertahankan direktori kerja
+  -h, --help       Tampilkan bantuan ini
+EOF
+}
+
+BIND_ARGS=(--bind "${TERMUX_HOME}:${TERMUX_HOME}")
+if [[ -d "$SDCARD" ]]; then
+  BIND_ARGS+=(--bind "${SDCARD}:/home/${ARCH_USER}/sdcard")
+fi
+
+case "${1:-}" in
+  "")
+    exec proot-distro login "$DISTRO_NAME" --user "$ARCH_USER" "${BIND_ARGS[@]}" --shared-tmp
+    ;;
+  -f)
+    BIND_ARGS+=(--bind "${CURRENT_DIR}:${CURRENT_DIR}")
+    exec proot-distro login "$DISTRO_NAME" --user "$ARCH_USER" "${BIND_ARGS[@]}" --shared-tmp -w "$CURRENT_DIR"
+    ;;
+  -su)
+    BIND_ARGS+=(--bind "${CURRENT_DIR}:${CURRENT_DIR}")
+    exec proot-distro login "$DISTRO_NAME" --user root "${BIND_ARGS[@]}" --shared-tmp -w "$CURRENT_DIR"
+    ;;
+  -h|--help)
+    show_help
+    ;;
+  *)
+    printf 'Argumen tidak dikenal: %s\n' "$1" >&2
+    show_help >&2
+    exit 1
+    ;;
+esac
+WRAPPER
+
+  sed -i "s|__ROUT_ARCH_USER__|${ARCH_USER}|g" "$tmp"
+  chmod 755 "$tmp"
+
+  if [[ -f "$target" ]] && cmp -s "$tmp" "$target"; then
+    rm -f "$tmp"
+    log "Wrapper arch sudah sesuai: $target"
+    return 0
+  fi
+
+  if [[ -f "$target" ]]; then
+    local backup="${target}.bak.$(date +%Y%m%d-%H%M%S)"
+    if [[ -e "$backup" ]]; then
+      backup="${backup}.$$"
+    fi
+    cp -p "$target" "$backup"
+    log "Backup wrapper lama: $backup"
+  fi
+
+  install -m 755 "$tmp" "$target"
+  rm -f "$tmp"
+  log "Wrapper arch dibuat: $target"
+}
+
+create_termux_symlink() {
+  local target="../usr/var/lib/proot-distro/containers/${ARCH_DISTRO}/rootfs/home/${ARCH_USER}"
+
+  [[ -d "${ARCH_ROOTFS_DIR}/home/${ARCH_USER}" ]] || die "Home Arch tidak ditemukan: ${ARCH_ROOTFS_DIR}/home/${ARCH_USER}"
+  if [[ -e "${HOME}/arch" && ! -L "${HOME}/arch" ]]; then
+    warn "${HOME}/arch sudah ada dan bukan symlink; dilewati."
+    return 0
+  fi
+
+  ln -sfn "$target" "${HOME}/arch"
+  log "Symlink Termux dibuat: ${HOME}/arch -> ${target}"
+}
+
+arch_setup() {
+  command -v proot-distro >/dev/null 2>&1 || die "proot-distro belum terpasang."
+
+  if [[ ! -d "$ARCH_ROOTFS_DIR" ]]; then
+    log "Install container Arch Linux dari ${ARCH_IMAGE}"
+    proot-distro install "$ARCH_IMAGE"
+  else
+    log "Container Arch Linux sudah ada; install dilewati."
+  fi
+
+  log "Setup root container Arch Linux"
+  run_in_arch root --arch-root-setup
+
+  log "Input user admin"
+  prompt_admin_credentials
+  printf '%s\n%s\n' "$ARCH_USER" "$ADMIN_PASSWORD" | run_in_arch root --arch-create-admin
+  unset ADMIN_PASSWORD
+
+  log "Setup zsh user ${ARCH_USER} di Arch Linux"
+  run_in_arch user --arch-user-setup
+
+  install_arch_wrapper
+  create_termux_symlink
+}
+
+print_summary() {
+  cat <<EOF
+
+Setup selesai.
+
+Langkah berikut:
+- Restart Termux atau jalankan: exec zsh
+- Masuk Arch Linux: arch
+- Masuk Arch sambil mempertahankan direktori: arch -f
+- Masuk Arch sebagai root: arch -su
+- Kalau password ${ARCH_USER} belum di-set: jalankan arch -su lalu passwd ${ARCH_USER}
+- Kalau izin storage belum ada: jalankan termux-setup-storage
+- AGENTS.md global dipasang di ~/.config/opencode/AGENTS.md (Termux dan Arch)
+- OpenCode Termux: opencode
+- OpenCode Arch: arch lalu opencode
+- Tema Powerlevel10k memakai config bawaan; tidak perlu p10k configure
+- Font Termux dipasang di ~/.termux/font.ttf; restart Termux bila ikon belum muncul
+- Font Arch dipasang di ~/.local/share/fonts/MesloLGS-NF-Regular.ttf
+EOF
+}
+
+main() {
+  case "${1:-}" in
+    --arch-root-setup)
+      arch_root_setup
+      return 0
+      ;;
+    --arch-create-admin)
+      arch_create_admin
+      return 0
+      ;;
+    --arch-user-setup)
+      arch_user_setup
+      return 0
+      ;;
+    -h|--help)
+      usage
+      return 0
+      ;;
+    "")
+      ;;
+    *)
+      die "Argumen tidak dikenal: $1"
+      ;;
+  esac
+
+  require_termux
+  termux_setup
+  arch_setup
+  print_summary
+}
+
+main "$@"

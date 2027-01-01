@@ -20,7 +20,6 @@ import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
-import android.widget.EditText;
 import android.widget.ImageButton;
 import android.widget.ListView;
 import android.widget.RelativeLayout;
@@ -51,6 +50,7 @@ import com.termux.shared.termux.interact.TextInputDialogUtils;
 import com.termux.shared.logger.Logger;
 import com.termux.shared.termux.TermuxUtils;
 import com.termux.shared.termux.settings.properties.TermuxAppSharedProperties;
+import com.termux.shared.termux.shell.command.runner.terminal.TermuxSession;
 import com.termux.shared.termux.theme.TermuxThemeUtils;
 import com.termux.shared.theme.NightMode;
 import com.termux.shared.view.ViewUtils;
@@ -189,7 +189,8 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
     private static final int CONTEXT_MENU_SETTINGS_ID = 8;
     private static final int CONTEXT_MENU_REPORT_ID = 9;
 
-    private static final String ARG_TERMINAL_TOOLBAR_TEXT_INPUT = "terminal_toolbar_text_input";
+    // ROT --> halaman text-input toolbar dihapus, state teksnya ikut dihapus
+    // ROT <--
     private static final String ARG_ACTIVITY_RECREATED = "activity_recreated";
 
     private static final String LOG_TAG = "TermuxActivity";
@@ -370,7 +371,8 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         Logger.logVerbose(LOG_TAG, "onSaveInstanceState");
 
         super.onSaveInstanceState(savedInstanceState);
-        saveTerminalToolbarTextInput(savedInstanceState);
+        // ROT --> halaman text-input toolbar dihapus
+        // ROT <--
         savedInstanceState.putBoolean(ARG_ACTIVITY_RECREATED, true);
     }
 
@@ -403,6 +405,24 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
                         if (intent != null && intent.getExtras() != null) {
                             launchFailsafe = intent.getExtras().getBoolean(TERMUX_ACTIVITY.EXTRA_FAILSAFE_SESSION, false);
                         }
+                        final boolean isFailSafe = launchFailsafe;
+                        // ROT --> jalankan setup Routline sekali saat pertama buka
+                        if (!RoutSetupInstaller.isDone()) {
+                            new Thread(() -> {
+                                final boolean prepared = RoutSetupInstaller.prepareIfNeeded(getApplicationContext());
+                                runOnUiThread(() -> {
+                                    if (mTermuxService == null) return;
+                                    try {
+                                        if (prepared && startRoutSetupSession(isFailSafe)) return;
+                                        mTermuxTerminalSessionActivityClient.addNewSession(isFailSafe, null);
+                                    } catch (WindowManager.BadTokenException e) {
+                                        // Activity finished - ignore.
+                                    }
+                                });
+                            }).start();
+                            return;
+                        }
+                        // ROT <-- setup Routline
                         mTermuxTerminalSessionActivityClient.addNewSession(launchFailsafe, null);
                     } catch (WindowManager.BadTokenException e) {
                         // Activity finished - ignore.
@@ -428,6 +448,22 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         // Update the {@link TerminalSession} and {@link TerminalEmulator} clients.
         mTermuxService.setTermuxTerminalSessionClient(mTermuxTerminalSessionActivityClient);
     }
+
+    // ROT --> sesi terminal pertama menjalankan setup Routline
+    private boolean startRoutSetupSession(boolean isFailSafe) {
+        String command = "bash \"" + RoutSetupInstaller.SCRIPT_PATH + "\"; rc=$?; "
+            + "[ \"$rc\" -eq 0 ] && touch \"" + RoutSetupInstaller.MARKER_PATH + "\"; "
+            + "if command -v zsh >/dev/null 2>&1; then exec zsh; else exec bash; fi";
+        TermuxSession session = mTermuxService.createTermuxSession(
+            TermuxConstants.TERMUX_BIN_PREFIX_DIR_PATH + "/bash",
+            new String[]{"-c", command}, null,
+            TermuxConstants.TERMUX_HOME_DIR_PATH, isFailSafe, "Routline setup");
+        if (session == null) return false;
+        mTermuxTerminalSessionActivityClient.setCurrentSession(session.getTerminalSession());
+        getDrawer().closeDrawers();
+        return true;
+    }
+    // ROT <-- sesi terminal pertama menjalankan setup Routline
 
     @Override
     public void onServiceDisconnected(ComponentName name) {
@@ -519,12 +555,9 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
 
         setTerminalToolbarHeight();
 
-        String savedTextInput = null;
-        if (savedInstanceState != null)
-            savedTextInput = savedInstanceState.getString(ARG_TERMINAL_TOOLBAR_TEXT_INPUT);
-
-        terminalToolbarViewPager.setAdapter(new TerminalToolbarViewPager.PageAdapter(this, savedTextInput));
-        terminalToolbarViewPager.addOnPageChangeListener(new TerminalToolbarViewPager.OnPageChangeListener(this, terminalToolbarViewPager));
+        // ROT --> toolbar hanya berisi extra keys, tanpa halaman text-input
+        terminalToolbarViewPager.setAdapter(new TerminalToolbarViewPager.PageAdapter(this));
+        // ROT <-- toolbar hanya extra keys
     }
 
     private void setTerminalToolbarHeight() {
@@ -545,21 +578,12 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         final boolean showNow = mPreferences.toogleShowTerminalToolbar();
         Logger.showToast(this, (showNow ? getString(R.string.msg_enabling_terminal_toolbar) : getString(R.string.msg_disabling_terminal_toolbar)), true);
         terminalToolbarViewPager.setVisibility(showNow ? View.VISIBLE : View.GONE);
-        if (showNow && isTerminalToolbarTextInputViewSelected()) {
-            // Focus the text input view if just revealed.
-            findViewById(R.id.terminal_toolbar_text_input).requestFocus();
-        }
+        // ROT --> fokus halaman text-input dihapus bersama halamannya
+        // ROT <--
     }
 
-    private void saveTerminalToolbarTextInput(Bundle savedInstanceState) {
-        if (savedInstanceState == null) return;
-
-        final EditText textInputView = findViewById(R.id.terminal_toolbar_text_input);
-        if (textInputView != null) {
-            String textInput = textInputView.getText().toString();
-            if (!textInput.isEmpty()) savedInstanceState.putString(ARG_TERMINAL_TOOLBAR_TEXT_INPUT, textInput);
-        }
-    }
+    // ROT --> saveTerminalToolbarTextInput() dihapus karena halaman text-input toolbar dihapus
+    // ROT <--
 
 
 
@@ -850,9 +874,8 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         return getTerminalToolbarViewPager().getCurrentItem() == 0;
     }
 
-    public boolean isTerminalToolbarTextInputViewSelected() {
-        return getTerminalToolbarViewPager().getCurrentItem() == 1;
-    }
+    // ROT --> isTerminalToolbarTextInputViewSelected() dihapus karena halaman text-input toolbar dihapus
+    // ROT <--
 
 
     public void termuxSessionListNotifyUpdated() {
