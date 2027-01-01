@@ -93,6 +93,14 @@ public class TermuxTerminalExtraKeys extends TerminalExtraKeys {
                 drawerLayout.closeDrawer(Gravity.LEFT);
             else
                 drawerLayout.openDrawer(Gravity.LEFT);
+        // ROT --> tombol GIT buka/tutup panel Source Control kanan
+        } else if ("GIT".equals(key)) {
+            DrawerLayout drawerLayout = mTermuxTerminalViewClient.getActivity().getDrawer();
+            if (drawerLayout.isDrawerOpen(Gravity.END))
+                drawerLayout.closeDrawer(Gravity.END);
+            else
+                drawerLayout.openDrawer(Gravity.END);
+        // ROT <-- tombol GIT
         } else if ("PASTE".equals(key)) {
             if(mTermuxTerminalSessionActivityClient != null)
                 mTermuxTerminalSessionActivityClient.onPasteTextFromClipboard(null);

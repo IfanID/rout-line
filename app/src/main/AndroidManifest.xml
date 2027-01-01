@@ -102,6 +102,14 @@
             android:label="@string/title_activity_termux_settings"
             android:theme="@style/Theme.TermuxApp.DayNight.NoActionBar" />
 
+        <!-- ROT -->
+        <activity
+            android:name=".app.git.GitGraphActivity"
+            android:exported="false"
+            android:label="@string/git_graph"
+            android:theme="@style/Theme.TermuxApp.DayNight.NoActionBar" />
+        <!-- /ROT -->
+
         <activity
             android:name=".shared.activities.ReportActivity"
             android:theme="@style/Theme.MarkdownViewActivity.DayNight"

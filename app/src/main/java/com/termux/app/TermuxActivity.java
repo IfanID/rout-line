@@ -45,6 +45,7 @@ import com.termux.shared.termux.settings.preferences.TermuxAppSharedPreferences;
 import com.termux.app.terminal.TermuxSessionsListViewController;
 import com.termux.app.terminal.io.TerminalToolbarViewPager;
 import com.termux.app.terminal.TermuxTerminalViewClient;
+import com.termux.app.git.GitDrawerController;
 import com.termux.shared.termux.extrakeys.ExtraKeysView;
 import com.termux.shared.termux.interact.TextInputDialogUtils;
 import com.termux.shared.logger.Logger;
@@ -107,6 +108,9 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
      * Termux app shared preferences manager.
      */
     private TermuxAppSharedPreferences mPreferences;
+    // ROT --> panel Source Control kanan
+    private GitDrawerController mGitDrawerController;
+    // ROT <-- panel Source Control kanan
 
     /**
      * Termux app SharedProperties loaded from termux.properties
@@ -246,6 +250,11 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
 
         setTerminalToolbarView(savedInstanceState);
 
+        // ROT --> panel Source Control kanan
+        mGitDrawerController = new GitDrawerController(this);
+        mGitDrawerController.attach();
+        // ROT <-- panel Source Control kanan
+
         setSettingsButtonView();
 
         setNewSessionButtonView();
@@ -352,6 +361,12 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         Logger.logDebug(LOG_TAG, "onDestroy");
 
         if (mIsInvalidState) return;
+
+        // ROT --> panel Source Control kanan
+        if (mGitDrawerController != null) {
+            mGitDrawerController.detach();
+        }
+        // ROT <-- panel Source Control kanan
 
         if (mTermuxService != null) {
             // Do not leave service and session clients with references to activity.

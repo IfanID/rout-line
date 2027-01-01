@@ -235,4 +235,21 @@
     <!-- Donate Preference -->
     <string name="donate_preference_title">Donate</string>
 
+    <!-- ROT -->
+    <string name="git_source_control">SOURCE CONTROL</string>
+    <string name="git_graph">Graph</string>
+    <string name="git_refresh">Refresh</string>
+    <string name="git_commit_message_hint">Message</string>
+    <string name="git_commit">Commit</string>
+    <string name="git_not_repo">Bukan repository git</string>
+    <string name="git_no_changes">Tidak ada perubahan</string>
+    <string name="git_no_session">Tidak ada sesi terminal aktif</string>
+    <string name="git_not_installed">git belum terpasang</string>
+    <string name="git_action_stage">Stage</string>
+    <string name="git_action_unstage">Unstage</string>
+    <string name="git_back">Kembali</string>
+    <string name="git_loading">Memuat…</string>
+    <string name="git_graph_empty">Belum ada commit</string>
+    <!-- /ROT -->
+
 </resources>

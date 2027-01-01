@@ -92,6 +92,113 @@
                 </LinearLayout>
             </LinearLayout>
 
+            <!-- ROT -->
+            <LinearLayout
+                android:id="@+id/right_drawer"
+                android:layout_width="300dp"
+                android:layout_height="match_parent"
+                android:layout_gravity="end"
+                android:background="?attr/termuxActivityDrawerBackground"
+                android:orientation="vertical">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="8dp"
+                    android:paddingTop="4dp"
+                    android:paddingEnd="4dp"
+                    android:paddingBottom="4dp">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:fontFamily="sans-serif-medium"
+                        android:text="@string/git_source_control"
+                        android:textColor="?attr/termuxActivityDrawerImageTint"
+                        android:textSize="13sp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/git_graph_button"
+                        style="?android:attr/buttonBarButtonStyle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:minWidth="0dp"
+                        android:paddingStart="8dp"
+                        android:paddingEnd="8dp"
+                        android:text="@string/git_graph"
+                        android:textAllCaps="false"
+                        android:textColor="?attr/termuxActivityDrawerImageTint" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/git_refresh_button"
+                        style="?android:attr/buttonBarButtonStyle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:contentDescription="@string/git_refresh"
+                        android:minWidth="40dp"
+                        android:paddingStart="8dp"
+                        android:paddingEnd="8dp"
+                        android:text="⟳"
+                        android:textColor="?attr/termuxActivityDrawerImageTint" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/git_branch_text"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingStart="8dp"
+                    android:paddingEnd="8dp"
+                    android:paddingBottom="4dp"
+                    android:textColor="?attr/termuxActivityDrawerImageTint"
+                    android:textSize="12sp" />
+
+                <EditText
+                    android:id="@+id/git_commit_message"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:layout_marginEnd="8dp"
+                    android:hint="@string/git_commit_message_hint"
+                    android:importantForAutofill="no"
+                    android:inputType="textMultiLine|textCapSentences"
+                    android:maxLines="3"
+                    android:minHeight="40dp"
+                    android:textColor="?attr/termuxActivityDrawerImageTint"
+                    android:textColorHint="?attr/termuxActivityDrawerImageTint"
+                    android:textSize="13sp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/git_commit_button"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:layout_marginTop="4dp"
+                    android:layout_marginEnd="8dp"
+                    android:text="@string/git_commit"
+                    android:textAllCaps="false" />
+
+                <TextView
+                    android:id="@+id/git_message_text"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:padding="12dp"
+                    android:textColor="?attr/termuxActivityDrawerImageTint"
+                    android:textSize="13sp" />
+
+                <ListView
+                    android:id="@+id/git_changes_list"
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="1"
+                    android:divider="@android:color/transparent"
+                    android:dividerHeight="0dp"
+                    android:descendantFocusability="afterDescendants" />
+            </LinearLayout>
+            <!-- /ROT -->
+
         </androidx.drawerlayout.widget.DrawerLayout>
 
         <androidx.viewpager.widget.ViewPager
