@@ -423,9 +423,31 @@ arch_root_setup() {
   pacman -Syu --noconfirm
   pacman -S --needed --noconfirm sudo zsh git lsd curl tar fontconfig
 
-  prompt_root_password
+  local root_hash
+  root_hash="$(awk -F: '$1 == "root" { print $2; exit }' /etc/shadow 2>/dev/null || true)"
+  if [[ -n "$root_hash" && "$root_hash" != !* && "$root_hash" != "*" ]]; then
+    log "Password root sudah diatur; dilewati."
+  else
+    prompt_root_password
+  fi
 
   getent group wheel >/dev/null 2>&1 || groupadd wheel
+}
+
+arch_get_admin() {
+  [[ "$(id -u)" -eq 0 ]] || return 1
+
+  local user hash
+  if [[ -s /etc/rout-setup-admin ]]; then
+    user="$(head -n 1 /etc/rout-setup-admin)"
+  else
+    user="$(awk '$1 ~ /^[a-z_][a-z0-9_-]*$/ && $2 == "ALL=(ALL:ALL)" && $3 == "ALL" { print $1; exit }' /etc/sudoers 2>/dev/null || true)"
+  fi
+  [[ -n "$user" ]] || return 1
+  id "$user" >/dev/null 2>&1 || return 1
+  hash="$(awk -F: -v u="$user" '$1 == u { print $2; exit }' /etc/shadow 2>/dev/null || true)"
+  [[ -n "$hash" && "$hash" != !* && "$hash" != "*" ]] || return 1
+  printf '%s\n' "$user"
 }
 
 arch_create_admin() {
@@ -442,6 +464,7 @@ arch_create_admin() {
     usermod -s /usr/bin/zsh "$user"
   fi
   printf '%s:%s\n' "$user" "$pass" | chpasswd
+  printf '%s\n' "$user" > /etc/rout-setup-admin
 
   getent group wheel >/dev/null 2>&1 || groupadd wheel
   usermod -aG wheel "$user"
@@ -600,10 +623,17 @@ arch_setup() {
   log "Setup root container Arch Linux"
   run_in_arch root --arch-root-setup
 
-  log "Input user admin"
-  prompt_admin_credentials
-  printf '%s\n%s\n' "$ARCH_USER" "$ADMIN_PASSWORD" | run_in_arch root --arch-create-admin
-  unset ADMIN_PASSWORD
+  local existing_user=""
+  existing_user="$(run_in_arch root --arch-get-admin 2>/dev/null || true)"
+  if [[ -n "$existing_user" ]]; then
+    ARCH_USER="$existing_user"
+    log "User admin ${ARCH_USER} sudah diatur; prompt username/password dilewati."
+  else
+    log "Input user admin"
+    prompt_admin_credentials
+    printf '%s\n%s\n' "$ARCH_USER" "$ADMIN_PASSWORD" | run_in_arch root --arch-create-admin
+    unset ADMIN_PASSWORD
+  fi
 
   log "Setup zsh user ${ARCH_USER} di Arch Linux"
   run_in_arch user --arch-user-setup
@@ -642,6 +672,10 @@ main() {
     --arch-create-admin)
       arch_create_admin
       return 0
+      ;;
+    --arch-get-admin)
+      arch_get_admin
+      return $?
       ;;
     --arch-user-setup)
       arch_user_setup
