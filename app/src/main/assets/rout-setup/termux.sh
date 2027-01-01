@@ -667,7 +667,7 @@ install_opencode_mcp() {
         "enabled": true,
         "environment": {"JAVA_HOME": $java, "REA_JADX_MCP_JAR": $jar}
       })
-      | .plugin = (((.plugin // []) | map(select(. != "./plugins/caveman"))) + ["@dietrichgebert/ponytail"] | unique)
+      | .plugin = (((.plugin // []) + ["@dietrichgebert/ponytail"]) | unique)
     ' "$cfg" > "$tmp" 2>/dev/null; then
     cp -p "$cfg" "${cfg}.bak.$(date +%Y%m%d-%H%M%S)" 2>/dev/null || true
     mv -f "$tmp" "$cfg"
