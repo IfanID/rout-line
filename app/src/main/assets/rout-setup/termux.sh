@@ -331,11 +331,18 @@ install_opencode() {
 }
 
 termux_setup() {
+  # Jawab otomatis prompt konflik config dpkg (mis. openssl.cnf) agar setup tidak berhenti
+  export DEBIAN_FRONTEND=noninteractive
+  local dpkg_opts=(
+    -o Dpkg::Options::="--force-confdef"
+    -o Dpkg::Options::="--force-confold"
+  )
+
   log "Update indeks paket Termux"
-  pkg update -y
+  pkg update -y "${dpkg_opts[@]}"
 
   log "Install paket Termux"
-  pkg install -y git zsh lsd proot-distro opencode
+  pkg install -y "${dpkg_opts[@]}" git zsh lsd proot-distro opencode
   command -v opencode >/dev/null 2>&1 || die "OpenCode belum terpasang."
 
   log "Pasang Oh My Zsh, Powerlevel10k, dan plugin"
