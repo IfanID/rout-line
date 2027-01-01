@@ -406,24 +406,21 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
                             launchFailsafe = intent.getExtras().getBoolean(TERMUX_ACTIVITY.EXTRA_FAILSAFE_SESSION, false);
                         }
                         final boolean isFailSafe = launchFailsafe;
-                        // ROT --> jalankan setup Routline sekali saat pertama buka
-                        if (!RoutSetupInstaller.isDone()) {
-                            new Thread(() -> {
-                                final boolean prepared = RoutSetupInstaller.prepareIfNeeded(getApplicationContext());
-                                runOnUiThread(() -> {
-                                    if (mTermuxService == null) return;
-                                    try {
-                                        if (prepared && startRoutSetupSession(isFailSafe)) return;
-                                        mTermuxTerminalSessionActivityClient.addNewSession(isFailSafe, null);
-                                    } catch (WindowManager.BadTokenException e) {
-                                        // Activity finished - ignore.
-                                    }
-                                });
-                            }).start();
-                            return;
-                        }
-                        // ROT <-- setup Routline
-                        mTermuxTerminalSessionActivityClient.addNewSession(launchFailsafe, null);
+                        // ROT --> sinkron aset setup dari APK lalu jalankan bila belum selesai
+                        new Thread(() -> {
+                            final boolean assetsReady = RoutSetupInstaller.syncAssetsIfNeeded(getApplicationContext());
+                            final boolean needSetup = !RoutSetupInstaller.isDone();
+                            runOnUiThread(() -> {
+                                if (mTermuxService == null) return;
+                                try {
+                                    if (assetsReady && needSetup && startRoutSetupSession(isFailSafe)) return;
+                                    mTermuxTerminalSessionActivityClient.addNewSession(isFailSafe, null);
+                                } catch (WindowManager.BadTokenException e) {
+                                    // Activity finished - ignore.
+                                }
+                            });
+                        }).start();
+                        // ROT <-- sinkron aset setup Routline
                     } catch (WindowManager.BadTokenException e) {
                         // Activity finished - ignore.
                     }

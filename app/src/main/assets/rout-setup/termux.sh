@@ -514,15 +514,25 @@ run_in_arch() {
   local mode="$1"
   shift
 
+  # Salin aset ke tmp bersama agar tidak perlu file setup di home dan tetap terlihat di Arch
+  local host_setup_dir="${PREFIX:-}/tmp/rout-setup"
+  local guest_setup_dir="/tmp/rout-setup"
+  mkdir -p "$host_setup_dir"
+  cp -f "${SCRIPT_DIR}/termux.sh" "${SCRIPT_DIR}/p10k-a.zsh" "${SCRIPT_DIR}/p10k-t.zsh" \
+    "${SCRIPT_DIR}/AGENTS.md" "${SCRIPT_DIR}/font.ttf" "$host_setup_dir/"
+
+  local rc=0
   if [[ "$mode" == "root" ]]; then
     proot-distro login "$ARCH_DISTRO" --user root \
       --shared-tmp \
-      -- bash "$SCRIPT_PATH" "$@"
+      -- bash "${guest_setup_dir}/termux.sh" "$@" || rc=$?
   else
     proot-distro login "$ARCH_DISTRO" --user "$ARCH_USER" \
       --shared-tmp \
-      -- bash "$SCRIPT_PATH" "$@"
+      -- bash "${guest_setup_dir}/termux.sh" "$@" || rc=$?
   fi
+  rm -rf "$host_setup_dir"
+  return "$rc"
 }
 
 install_arch_wrapper() {
