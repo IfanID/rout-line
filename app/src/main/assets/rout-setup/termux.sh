@@ -547,45 +547,6 @@ sync_skills_from_repo() {
 }
 
 install_opencode_plugins() {
-  local cfg_dir="$HOME/.config/opencode"
-  local plugin_dir="${cfg_dir}/plugins/caveman"
-  local tmp repo
-
-  log "Pasang plugin caveman dan ponytail"
-  mkdir -p "$plugin_dir" "${cfg_dir}/agents" "${cfg_dir}/commands"
-
-  tmp="$(mktemp -d "${TMPDIR:-/tmp}/rout-caveman.XXXXXX")"
-  if git clone --depth=1 --quiet https://github.com/JuliusBrussee/caveman.git "$tmp/repo"; then
-    if [[ -f "$tmp/repo/src/plugins/opencode/plugin.js" ]]; then
-      cp -f "$tmp/repo/src/plugins/opencode/plugin.js" "${plugin_dir}/plugin.js"
-      cp -f "$tmp/repo/src/plugins/opencode/server.js" "${plugin_dir}/server.js"
-      cp -f "$tmp/repo/src/hooks/caveman-config.js" "${plugin_dir}/caveman-config.cjs"
-      cp -f "$tmp/repo/src/hooks/caveman-parse.js" "${plugin_dir}/caveman-parse.cjs"
-      cat > "${plugin_dir}/package.json" <<'CAVEMAN_PKG'
-{
-  "name": "caveman-opencode-plugin",
-  "version": "0.1.0",
-  "description": "caveman plugin for opencode — terse mode tracking + slash commands",
-  "type": "module",
-  "main": "plugin.js",
-  "private": true
-}
-CAVEMAN_PKG
-      log "Plugin caveman dipasang: ${plugin_dir}"
-    else
-      warn "File plugin caveman tidak ditemukan di repo."
-    fi
-    if [[ -d "$tmp/repo/plugins/caveman/agents" ]]; then
-      cp -a "$tmp/repo/plugins/caveman/agents/." "${cfg_dir}/agents/"
-    fi
-    if [[ -d "$tmp/repo/src/plugins/opencode/commands" ]]; then
-      cp -a "$tmp/repo/src/plugins/opencode/commands/." "${cfg_dir}/commands/"
-    fi
-  else
-    warn "Gagal mengunduh repo caveman."
-  fi
-  rm -rf "$tmp"
-
   local opencode_bin="$HOME/.opencode/bin/opencode"
   if [[ ! -x "$opencode_bin" ]]; then
     opencode_bin="$(command -v opencode || true)"
@@ -638,10 +599,6 @@ install_opencode_skills() {
 
   sync_skills_from_repo "logo-design-skill" "https://github.com/kaankiziltug/logo-design-skill.git" "skills" "$oc" \
     logo-design
-
-  sync_skills_from_repo "caveman-skills" "https://github.com/JuliusBrussee/caveman.git" "skills" "$oc" \
-    cavecrew caveman caveman-commit caveman-compress caveman-help \
-    caveman-review caveman-stats megacave ultracave
 
   install_codebase_memory_skill
 }
