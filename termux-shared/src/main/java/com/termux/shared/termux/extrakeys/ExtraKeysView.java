@@ -2,6 +2,7 @@ package com.termux.shared.termux.extrakeys;
 
 import android.annotation.SuppressLint;
 import android.content.Context;
+import android.graphics.Typeface;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -28,11 +29,14 @@ import android.view.ViewGroup;
 import android.widget.GridLayout;
 import android.widget.PopupWindow;
 
+import java.io.File;
+
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 import com.google.android.material.button.MaterialButton;
 import com.termux.shared.R;
+import com.termux.shared.termux.TermuxConstants;
 import com.termux.shared.termux.terminal.io.TerminalExtraKeys;
 import com.termux.shared.theme.ThemeUtils;
 
@@ -413,6 +417,18 @@ public final class ExtraKeysView extends GridLayout {
                 button.setTextColor(mButtonTextColor);
                 button.setAllCaps(mButtonTextAllCaps);
                 button.setPadding(0, 0, 0, 0);
+
+                // ROT --> tombol GIT memakai font MesloLGS (~/.termux/font.ttf) agar glyph branch tampil
+                if ("GIT".equals(buttonInfo.getKey())) {
+                    File fontFile = new File(TermuxConstants.TERMUX_HOME_DIR_PATH + "/.termux/font.ttf");
+                    if (fontFile.isFile() && fontFile.canRead()) {
+                        try {
+                            button.setTypeface(Typeface.createFromFile(fontFile));
+                        } catch (Exception ignored) {
+                        }
+                    }
+                }
+                // ROT <-- tombol GIT memakai font MesloLGS
 
                 button.setOnClickListener(view -> {
                     performExtraKeyButtonHapticFeedback(view, buttonInfo, button);
