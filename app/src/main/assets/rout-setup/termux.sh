@@ -437,7 +437,7 @@ arch_root_setup() {
 
   log "Update dan install paket Arch"
   pacman -Syu --noconfirm
-  pacman -S --needed --noconfirm sudo zsh git lsd curl tar unzip fontconfig
+  pacman -S --needed --noconfirm sudo zsh git lsd curl tar unzip fontconfig nodejs npm jq
 
   local root_hash
   root_hash="$(awk -F: '$1 == "root" { print $2; exit }' /etc/shadow 2>/dev/null || true)"
@@ -504,6 +504,244 @@ arch_create_admin() {
   fi
 }
 
+sync_skills_from_repo() {
+  local name="$1" url="$2" src_dir="$3" dest="$4"
+  shift 4
+  local -a wanted=("$@")
+  local n missing=0 remote marker_dir marker tmp
+
+  for n in "${wanted[@]}"; do
+    [[ -d "$dest/$n" ]] || missing=1
+  done
+
+  marker_dir="$HOME/.cache/routline-setup"
+  marker="${marker_dir}/${name}.rev"
+  remote="$(git ls-remote "$url" HEAD 2>/dev/null | awk '{print $1; exit}' || true)"
+
+  if [[ "$missing" -eq 0 && -n "$remote" && -f "$marker" && "$(cat "$marker")" == "$remote" ]]; then
+    log "Skills ${name} sudah terbaru; dilewati."
+    return 0
+  fi
+
+  tmp="$(mktemp -d "${TMPDIR:-/tmp}/rout-skills.XXXXXX")"
+  if ! git clone --depth=1 --quiet "$url" "$tmp/repo"; then
+    warn "Gagal mengunduh skills ${name} dari ${url}."
+    rm -rf "$tmp"
+    return 0
+  fi
+
+  mkdir -p "$dest" "$marker_dir"
+  for n in "${wanted[@]}"; do
+    if [[ -d "$tmp/repo/${src_dir}/${n}" ]]; then
+      rm -rf "$dest/$n"
+      cp -a "$tmp/repo/${src_dir}/${n}" "$dest/$n"
+      log "Skill dipasang: ${n}"
+    else
+      warn "Skill ${n} tidak ditemukan di repo ${name}."
+    fi
+  done
+  rm -rf "$tmp"
+  if [[ -n "$remote" ]]; then
+    printf '%s\n' "$remote" > "$marker"
+  fi
+}
+
+install_opencode_plugins() {
+  local cfg_dir="$HOME/.config/opencode"
+  local plugin_dir="${cfg_dir}/plugins/caveman"
+  local tmp repo
+
+  log "Pasang plugin caveman dan ponytail"
+  mkdir -p "$plugin_dir" "${cfg_dir}/agents" "${cfg_dir}/commands"
+
+  tmp="$(mktemp -d "${TMPDIR:-/tmp}/rout-caveman.XXXXXX")"
+  if git clone --depth=1 --quiet https://github.com/JuliusBrussee/caveman.git "$tmp/repo"; then
+    if [[ -f "$tmp/repo/src/plugins/opencode/plugin.js" ]]; then
+      cp -f "$tmp/repo/src/plugins/opencode/plugin.js" "${plugin_dir}/plugin.js"
+      cp -f "$tmp/repo/src/plugins/opencode/server.js" "${plugin_dir}/server.js"
+      cp -f "$tmp/repo/src/hooks/caveman-config.js" "${plugin_dir}/caveman-config.cjs"
+      cp -f "$tmp/repo/src/hooks/caveman-parse.js" "${plugin_dir}/caveman-parse.cjs"
+      cat > "${plugin_dir}/package.json" <<'CAVEMAN_PKG'
+{
+  "name": "caveman-opencode-plugin",
+  "version": "0.1.0",
+  "description": "caveman plugin for opencode — terse mode tracking + slash commands",
+  "type": "module",
+  "main": "plugin.js",
+  "private": true
+}
+CAVEMAN_PKG
+      log "Plugin caveman dipasang: ${plugin_dir}"
+    else
+      warn "File plugin caveman tidak ditemukan di repo."
+    fi
+    if [[ -d "$tmp/repo/plugins/caveman/agents" ]]; then
+      cp -a "$tmp/repo/plugins/caveman/agents/." "${cfg_dir}/agents/"
+    fi
+    if [[ -d "$tmp/repo/src/plugins/opencode/commands" ]]; then
+      cp -a "$tmp/repo/src/plugins/opencode/commands/." "${cfg_dir}/commands/"
+    fi
+  else
+    warn "Gagal mengunduh repo caveman."
+  fi
+  rm -rf "$tmp"
+
+  local opencode_bin="$HOME/.opencode/bin/opencode"
+  if [[ ! -x "$opencode_bin" ]]; then
+    opencode_bin="$(command -v opencode || true)"
+  fi
+  if [[ -n "$opencode_bin" ]]; then
+    "$opencode_bin" plugin add @dietrichgebert/ponytail >/dev/null 2>&1 || true
+  fi
+}
+
+install_codebase_memory_skill() {
+  local dest="$HOME/.config/opencode/skills/codebase-memory"
+  if [[ -f "${dest}/SKILL.md" ]]; then
+    log "Skill codebase-memory sudah ada; dilewati."
+    return 0
+  fi
+  mkdir -p "$dest"
+  if curl -fsSL --retry 3 \
+    "https://raw.githubusercontent.com/Nmor/the-council/main/skills/codebase-memory/SKILL.md" \
+    -o "${dest}/SKILL.md"; then
+    log "Skill dipasang: codebase-memory"
+  else
+    rm -f "${dest}/SKILL.md"
+    warn "Gagal mengunduh skill codebase-memory."
+  fi
+}
+
+install_opencode_skills() {
+  local oc="$HOME/.config/opencode/skills"
+  local ag="$HOME/.agents/skills"
+
+  log "Pasang skills opencode"
+  mkdir -p "$oc" "$ag"
+
+  sync_skills_from_repo "anti-slop" "https://github.com/miqdadbadjuber/anti-slop.git" "skills" "$oc" \
+    antislop antislop-code antislop-copywriting antislop-human antislop-layoutmobile antislop-ui
+
+  sync_skills_from_repo "agent-skills" "https://github.com/msobczyk-x/agent-skills.git" "skills" "$ag" \
+    cleanup-comments code-refactor code-simplify commit-plan pragmatic-review precommit-simplify
+
+  sync_skills_from_repo "anthropics-skills" "https://github.com/anthropics/skills.git" "skills" "$ag" \
+    frontend-design
+
+  sync_skills_from_repo "remotion-skills" "https://github.com/remotion-dev/skills.git" "skills" "$ag" \
+    remotion-best-practices remotion-captions remotion-create remotion-docs \
+    remotion-interactivity remotion-license remotion-maps remotion-markup \
+    remotion-multimedia remotion-render remotion-saas remotion-studio remotion-upgrade
+
+  sync_skills_from_repo "karpathy-skills" "https://github.com/multica-ai/andrej-karpathy-skills.git" "skills" "$oc" \
+    karpathy-guidelines
+
+  sync_skills_from_repo "logo-design-skill" "https://github.com/kaankiziltug/logo-design-skill.git" "skills" "$oc" \
+    logo-design
+
+  install_codebase_memory_skill
+}
+
+install_caveman_skills() {
+  local oc="$HOME/.config/opencode/skills"
+  local tmp repo
+
+  log "Pasang skills, agents, dan commands caveman"
+  mkdir -p "$oc"
+  tmp="$(mktemp -d "${TMPDIR:-/tmp}/rout-caveman-skills.XXXXXX")"
+  if git clone --depth=1 --quiet https://github.com/JuliusBrussee/caveman.git "$tmp/repo"; then
+    local n
+    for n in cavecrew caveman caveman-commit caveman-compress caveman-help \
+             caveman-review caveman-stats megacave ultracave; do
+      if [[ -d "$tmp/repo/skills/$n" ]]; then
+        rm -rf "$oc/$n"
+        cp -a "$tmp/repo/skills/$n" "$oc/$n"
+        log "Skill dipasang: ${n}"
+      else
+        warn "Skill caveman ${n} tidak ditemukan di repo."
+      fi
+    done
+  else
+    warn "Gagal mengunduh skills caveman."
+  fi
+  rm -rf "$tmp"
+}
+
+install_opencode_mcp() {
+  local tools_dir="$HOME/.rout-tools"
+  local jadx_dir="${tools_dir}/jadx"
+  local jar="${jadx_dir}/jadx-headless-mcp-0.7.1-all.jar"
+  local expected_sha="6e5eacf500b64292bfb73c49797c1958f6ee44646e43e868039ae7feb573ff75"
+  local url="https://github.com/1013503897/jadx-headless-mcp/releases/download/v0.7.1/jadx-headless-mcp-0.7.1-all.jar"
+  local cfg_dir="$HOME/.config/opencode"
+  local cfg tmp
+
+  log "Pasang MCP rea + JADX"
+  mkdir -p "$jadx_dir" "$HOME/.local/bin"
+
+  if [[ -f "$jar" ]] && printf '%s  %s\n' "$expected_sha" "$jar" | sha256sum -c --status - 2>/dev/null; then
+    log "JADX 0.7.1 sudah terpasang: ${jar}"
+  else
+    if curl -fsSL --retry 3 -o "${jar}.tmp" "$url"; then
+      if printf '%s  %s\n' "$expected_sha" "${jar}.tmp" | sha256sum -c --status - 2>/dev/null; then
+        mv -f "${jar}.tmp" "$jar"
+        printf '%s  %s\n' "$expected_sha" "$(basename "$jar")" > "${jadx_dir}/jadx-headless-mcp.sha256"
+        log "JADX 0.7.1 diunduh: ${jar}"
+      else
+        rm -f "${jar}.tmp"
+        warn "Checksum JADX tidak cocok; unduhan dibuang."
+      fi
+    else
+      rm -f "${jar}.tmp"
+      warn "Gagal mengunduh JADX."
+    fi
+  fi
+
+  if [[ ! -x "$HOME/.local/bin/rea" ]]; then
+    log "Install rea-agents (npm)"
+    npm install -g --prefix "$HOME/.local" --silent rea-agents || warn "Gagal npm install rea-agents."
+  fi
+  if [[ ! -e "$HOME/.local/bin/rea" && -f "$HOME/.local/lib/node_modules/rea-agents/scripts/rea.mjs" ]]; then
+    ln -sfn ../lib/node_modules/rea-agents/scripts/rea.mjs "$HOME/.local/bin/rea"
+    chmod 755 "$HOME/.local/bin/rea"
+  fi
+
+  local rea_skill="$HOME/.local/lib/node_modules/rea-agents/skills/reverse-engineer-anything"
+  if [[ -d "$rea_skill" ]]; then
+    mkdir -p "$HOME/.agents/skills"
+    rm -rf "$HOME/.agents/skills/reverse-engineer-anything"
+    cp -a "$rea_skill" "$HOME/.agents/skills/reverse-engineer-anything"
+    log "Skill dipasang: reverse-engineer-anything"
+  fi
+
+  mkdir -p "$cfg_dir"
+  cfg="${cfg_dir}/opencode.jsonc"
+  if [[ ! -f "$cfg" ]]; then
+    if [[ -f "${cfg_dir}/opencode.json" ]]; then
+      cfg="${cfg_dir}/opencode.json"
+    else
+      printf '{}\n' > "$cfg"
+    fi
+  fi
+  tmp="${cfg}.tmp.$$"
+  if jq --arg rea "$HOME/.local/bin/rea" --arg jar "$jar" --arg java "$tools_dir/java" '
+      .mcp = ((.mcp // {}) | .rea = {
+        "type": "local",
+        "command": [$rea, "mcp"],
+        "enabled": true,
+        "environment": {"JAVA_HOME": $java, "REA_JADX_MCP_JAR": $jar}
+      })
+      | .plugin = ((.plugin // []) + ["./plugins/caveman", "@dietrichgebert/ponytail"] | unique)
+    ' "$cfg" > "$tmp" 2>/dev/null; then
+    cp -p "$cfg" "${cfg}.bak.$(date +%Y%m%d-%H%M%S)" 2>/dev/null || true
+    mv -f "$tmp" "$cfg"
+    log "Config opencode diperbarui: ${cfg}"
+  else
+    rm -f "$tmp"
+    warn "Config ${cfg} bukan JSON valid; entri MCP/plugin tidak di-merge."
+  fi
+}
+
 ensure_arch_tools_path() {
   local zshrc="${HOME}/.zshrc"
   [[ -f "$zshrc" ]] || return 0
@@ -518,7 +756,7 @@ ensure_arch_tools_path() {
 
 # Routline: java-tools
 export JAVA_HOME="$HOME/.rout-tools/java"
-export PATH="$JAVA_HOME/bin:$HOME/.rout-tools/gradle/bin:$PATH"
+export PATH="$JAVA_HOME/bin:$HOME/.rout-tools/gradle/bin:$HOME/.local/bin:$PATH"
 EOF
     log "PATH Java/Gradle ditambahkan ke ${zshrc}"
   fi
@@ -586,6 +824,17 @@ install_arch_tools() {
   ensure_arch_tools_path
 }
 
+ensure_rout_symlink() {
+  local termux_rout="/data/data/com.termux/files/home/Rout"
+  local link="${HOME}/Rout"
+  if [[ -e "$link" && ! -L "$link" ]]; then
+    warn "${link} sudah ada dan bukan symlink; dilewati."
+    return 0
+  fi
+  ln -sfn "$termux_rout" "$link"
+  log "Symlink Rout dibuat: ${link} -> ${termux_rout}"
+}
+
 arch_user_setup() {
   install_zsh_stack
   install_p10k_config "${SCRIPT_DIR}/p10k-a.zsh"
@@ -594,6 +843,7 @@ arch_user_setup() {
   install_agents_md
   install_arch_font
   install_arch_tools
+  ensure_rout_symlink
 }
 
 run_in_arch() {
