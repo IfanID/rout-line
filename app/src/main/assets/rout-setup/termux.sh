@@ -587,8 +587,8 @@ arch_user_setup() {
   install_zsh_stack
   install_p10k_config "${SCRIPT_DIR}/p10k-a.zsh"
   verify_zsh_stack
-  install_agents_md
   install_opencode
+  install_agents_md
   install_arch_font
   install_arch_tools
 }
