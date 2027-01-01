@@ -639,32 +639,11 @@ install_opencode_skills() {
   sync_skills_from_repo "logo-design-skill" "https://github.com/kaankiziltug/logo-design-skill.git" "skills" "$oc" \
     logo-design
 
+  sync_skills_from_repo "caveman-skills" "https://github.com/JuliusBrussee/caveman.git" "skills" "$oc" \
+    cavecrew caveman caveman-commit caveman-compress caveman-help \
+    caveman-review caveman-stats megacave ultracave
+
   install_codebase_memory_skill
-}
-
-install_caveman_skills() {
-  local oc="$HOME/.config/opencode/skills"
-  local tmp repo
-
-  log "Pasang skills, agents, dan commands caveman"
-  mkdir -p "$oc"
-  tmp="$(mktemp -d "${TMPDIR:-/tmp}/rout-caveman-skills.XXXXXX")"
-  if git clone --depth=1 --quiet https://github.com/JuliusBrussee/caveman.git "$tmp/repo"; then
-    local n
-    for n in cavecrew caveman caveman-commit caveman-compress caveman-help \
-             caveman-review caveman-stats megacave ultracave; do
-      if [[ -d "$tmp/repo/skills/$n" ]]; then
-        rm -rf "$oc/$n"
-        cp -a "$tmp/repo/skills/$n" "$oc/$n"
-        log "Skill dipasang: ${n}"
-      else
-        warn "Skill caveman ${n} tidak ditemukan di repo."
-      fi
-    done
-  else
-    warn "Gagal mengunduh skills caveman."
-  fi
-  rm -rf "$tmp"
 }
 
 install_opencode_mcp() {
@@ -840,9 +819,12 @@ arch_user_setup() {
   install_p10k_config "${SCRIPT_DIR}/p10k-a.zsh"
   verify_zsh_stack
   install_opencode
+  install_opencode_plugins
+  install_opencode_skills
   install_agents_md
   install_arch_font
   install_arch_tools
+  install_opencode_mcp
   ensure_rout_symlink
 }
 
