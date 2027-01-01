@@ -396,7 +396,7 @@ prompt_admin_credentials() {
 prompt_root_password() {
   [[ "$(id -u)" -eq 0 ]] || die "Prompt password root harus dijalankan sebagai root."
   prompt_visible_password "Password root"
-  printf '%s\n' "$PASSWORD_PROMPT_VALUE" | chpasswd
+  printf 'root:%s\n' "$PASSWORD_PROMPT_VALUE" | chpasswd
   unset PASSWORD_PROMPT_VALUE
   log "Password root diset."
 }
